@@ -13,6 +13,7 @@ from tensorflow.keras import models
 from tensorflow.keras import layers
 # data imports
 import datetime
+import numpy as np
 import plotly.graph_objects as go
 import os
 if os.system("nvidia-smi") == 0:
@@ -29,8 +30,16 @@ from fetch_data import ensure_data
 
 # datasets (auto-download from Kaggle on first run if missing)
 data_dir = ensure_data()
-stock_data = pd.read_csv(data_dir / "sp500_stocks.csv")
+stock_data = pd.read_csv(data_dir / "sp500_stocks.csv").dropna()
 company_data = pd.read_csv(data_dir / "sp500_companies.csv")
+
+# keep only companies with at least 2 valid stock rows (Kaggle dataset has symbols with all-NaN rows)
+symbol_counts = stock_data["Symbol"].value_counts()
+valid_symbols = symbol_counts[symbol_counts >= 2].index
+company_data = company_data[company_data["Symbol"].isin(valid_symbols)].copy()
+stock_data = stock_data[stock_data["Symbol"].isin(company_data["Symbol"])].sort_values(
+    ["Symbol", "Date"]
+)
 
 # contry names and icons [for slider]
 country_names = company_data["Country"].unique().tolist()
@@ -47,8 +56,12 @@ dates = [
 ]
 
 # initial country and company selection
-country = "Canada"
-company = ["LULU"]
+if "LULU" in company_data["Symbol"].values and "Canada" in company_data["Country"].values:
+    country = "Canada"
+    company = ["LULU"]
+else:
+    country = company_data["Country"].iloc[0]
+    company = [company_data.loc[company_data["Country"] == country, "Symbol"].iloc[0]]
 
 # initial prediction values
 lin_pred = 0
@@ -157,21 +170,26 @@ def build_graph_data(dates, company):
       for each symbol within the date range
     """
     temp_data = stock_data[["Date", "Adj Close", "Symbol"]][
-        # filter by dates
+        # filter by symbols and dates
+        stock_data["Symbol"].isin(company) &
         (stock_data["Date"] > str(dates[0])) &
         (stock_data["Date"] < str(dates[1]))
     ]
-    
-    # reconstruct temp_data with empty data frame
-    graph_data = pd.DataFrame()
-    # fetch dates column
-    graph_data["Date"] = temp_data["Date"].unique()
-    
-    # fetch company values into new columns
-    for i in company:
-        graph_data[i] = temp_data["Adj Close"][
-            temp_data["Symbol"] == i
-        ].values
+
+    if temp_data.empty:
+        return pd.DataFrame(columns=["Date", *company])
+
+    # pivot by date so symbols with different trading date ranges align cleanly
+    graph_data = (
+        temp_data.pivot_table(
+            index="Date",
+            columns="Symbol",
+            values="Adj Close",
+            aggfunc="last",
+        )
+        .reindex(columns=company)
+        .reset_index()
+    )
 
     return graph_data
 
@@ -219,18 +237,21 @@ def split_data(stock_data, dates, symbol):
         (stock_data["Symbol"] == symbol) &
         (stock_data["Date"] > str(dates[0])) &
         (stock_data["Date"] < str(dates[1]))
-    ].drop(["Date", "Symbol"], axis=1)
-    
+    ].drop(["Date", "Symbol"], axis=1).dropna()
+
+    if len(temp_data) < 2:
+        return None, None, None
+
+    values = temp_data.to_numpy(dtype=float, copy=True)
     # fetch evaluation sample
-    eval_features = temp_data.values[-1]
-    # unsqueeze dimensions
-    eval_features = eval_features.reshape(1, -1)
+    eval_features = values[-1].reshape(1, -1)
     # fetch features and targets
-    features = temp_data.values[:-1]
-    targets = temp_data["Adj Close"].shift(-1).values[:-1]
-    
+    features = values[:-1]
+    targets = temp_data["Adj Close"].shift(-1).to_numpy(dtype=float)[:-1]
+
     mean = features.mean(axis=0)
     std = features.std(axis=0)
+    std = np.where(std == 0, 1.0, std)
     # normalize features
     features -= mean
     features /= std
@@ -249,12 +270,16 @@ def get_lin(dates, company):
     
     - output: floating point prediciton
     """
+    if not company:
+        return "N/A"
     x, y, eval_x = split_data(stock_data, dates, company[-1])
+    if x is None:
+        return "N/A"
 
     lin_model.fit(x, y)
     lin_pred = lin_model.predict(eval_x)
 
-    return round(lin_pred[0], 3)
+    return round(float(lin_pred[0]), 3)
 
 def get_knn(dates, company):
     """
@@ -265,12 +290,17 @@ def get_knn(dates, company):
     
     - output: floating point prediciton
     """
+    if not company:
+        return "N/A"
     x, y, eval_x = split_data(stock_data, dates, company[-1])
-    
+    if x is None:
+        return "N/A"
+
+    knn_model.n_neighbors = min(5, len(x))
     knn_model.fit(x, y)
     knn_pred = knn_model.predict(eval_x)
 
-    return round(knn_pred[0], 3)
+    return round(float(knn_pred[0]), 3)
 
 def get_rnn(dates, company):
     """
@@ -281,8 +311,12 @@ def get_rnn(dates, company):
     
     - output: floating point prediciton
     """
+    if not company:
+        return "N/A"
     x, y, eval_x = split_data(stock_data, dates, company[-1])
-    
+    if x is None:
+        return "N/A"
+
     rnn_model.fit(x, y, batch_size=32, epochs=10, verbose=0)
     rnn_pred = rnn_model.predict(eval_x)
 
