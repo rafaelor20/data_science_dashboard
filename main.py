@@ -441,6 +441,8 @@ if __name__ == "__main__":
     # run application
     gui.run(
         title = "Data Sceince Dashboard",
+        host = os.getenv("TAIPY_HOST", "127.0.0.1"),
+        port = int(os.getenv("TAIPY_PORT", "5000")),
         # automatically reload app when main.py is saved
         use_reloader = True
         )
