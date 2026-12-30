@@ -12,9 +12,9 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY main.py .
+COPY main.py fetch_data.py ./
 COPY images ./images
-COPY data ./data
+RUN mkdir -p /app/data
 
 EXPOSE 5000
 

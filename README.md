@@ -13,15 +13,13 @@ This repository stores the code of a Full Stack GUI App Project featured in my <
 - `plotly == 5.24.1`
 - `tensorflow == 2.18.0`
 - `scikit-learn == 1.5.2`
+- `kagglehub >= 0.3.0` (used to auto-download the dataset on first run)
 
 ### Recommended Environment Setup - No GPU
 ```
 >> conda create -n your_name python=3.11
 >> conda activate your_name
->> pip install taipy
->> pip install plotly
->> pip install tensorflow
->> pip install scikit-learn
+>> pip install -r requirements.txt
 ```
 
 ### Recommended Environment Setup - with GPU
@@ -38,12 +36,19 @@ On my end, it results in approx. 20% speed up from switching to RTX 4080 GPU ove
 >> pip install plotly
 >> pip install tensorflow
 >> pip install scikit-learn
+>> pip install kagglehub
 ```
 
 ## Dataset
 S&P 500 Stocks (daily updated) by Larxel
 <br>
 https://www.kaggle.com/datasets/andrewmvd/sp-500-stocks
+
+The required CSV files (`data/sp500_stocks.csv` and `data/sp500_companies.csv`) are downloaded automatically from Kaggle on first run (no Kaggle API key required). You can also pre-download or refresh them manually at any time:
+```
+>> python fetch_data.py           # download if missing
+>> python fetch_data.py --force   # re-download latest files
+```
 
 ## Further Learning
 Please checkout Taipy's <a href="https://links.taipy.io/Mariya" target="_blank">Official Github Repo</a> for more details and contribution guidelines.

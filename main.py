@@ -21,14 +21,16 @@ if os.system("nvidia-smi") == 0:
     cudf.pandas.install()
     # otherwise - use Pandas on CPU
 import pandas as pd
+from fetch_data import ensure_data
 
 ###################################
 # GLOBAL VARIABLES
 ###################################
 
-# datasets
-stock_data = pd.read_csv("data/sp500_stocks.csv")
-company_data = pd.read_csv("data/sp500_companies.csv")
+# datasets (auto-download from Kaggle on first run if missing)
+data_dir = ensure_data()
+stock_data = pd.read_csv(data_dir / "sp500_stocks.csv")
+company_data = pd.read_csv(data_dir / "sp500_companies.csv")
 
 # contry names and icons [for slider]
 country_names = company_data["Country"].unique().tolist()
